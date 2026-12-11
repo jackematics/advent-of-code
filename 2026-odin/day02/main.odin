@@ -3,106 +3,141 @@ package main
 import "core:fmt"
 import "core:mem"
 import "core:os"
+import "core:strings"
+import "core:strconv"
 
-DISTANCE_TYPE_COUNT :: 6
+read_file_into_arr :: proc(filepath: string) -> [2024]u16 {
+	data, err := os.read_entire_file(filepath, context.allocator)
+	if err != nil {
+	  fmt.println("failed to read file: ", err)
+	  panic("")
+	}
+	defer delete(data, context.allocator)
 
-part_one :: proc(input: string) -> u32 {
-  dists, err := make([]u8, len(input)+1)
+	it := string(data)
+	i := 0
+	result: [2024]u16
+	for line in strings.split_lines_iterator(&it) {
+	  assert(i < 2024)
+	  value64, ok := strconv.parse_u64(line)
+	  if !ok {
+	    fmt.println("Invalid parse to u64: ", line)
+	    panic("")
+	  }
+
+	  assert(value64 <= u64(max(u16)))
+	  result[i] = u16(value64)
+	  i += 1
+	}
+
+	return result
+}
+
+part_one_and_two :: proc(input: []u16) -> (u32, u32) {
+  input_derived_capacity := len(input)
+
+  counts, err := mem.make_map_cap(
+    map[u16]u16,
+    input_derived_capacity
+  )
+
   if err != nil {
-    fmt.println(err)
-    panic("")
-  }
-  defer delete(dists)
-
-  dists[0] = 0
-  for char, i in input {
-    switch char {
-      case 'r': dists[i+1] = 6
-      case 'o': dists[i+1] = 1
-      case 'y': dists[i+1] = 2
-      case 'g': dists[i+1] = 3
-      case 'b': dists[i+1] = 4
-      case 'v': dists[i+1] = 5
-    }
+    fmt.println("Error initialising counts:", err)
+    return 0, 0
   }
 
-  total_dist: u32 
-  for i := 1; i < len(dists); i += 1 {
-    diff := (dists[i] - dists[i-1]) %% DISTANCE_TYPE_COUNT
+  defer delete(counts)
 
-    if diff == 0 do diff = DISTANCE_TYPE_COUNT
-
-    total_dist += u32(diff)
+  for val in input {
+    counts[val] += 1
   }
 
-  return total_dist
-}
+  // most common
+  three_most_common_keys: [3]u16
+  three_most_common_vals: [3]u16
+  smallest_max_index := 0
 
-part_two :: proc(input: string) -> u32 {
-  counts: [DISTANCE_TYPE_COUNT+1]u16
-
-  for char in input {
-    switch char {
-      case 'o': counts[1] += 1
-      case 'y': counts[2] += 1
-      case 'g': counts[3] += 1
-      case 'b': counts[4] += 1
-      case 'v': counts[5] += 1
-      case 'r': counts[6] += 1
-    }
-  }
-
-  current := DISTANCE_TYPE_COUNT
-  dist_to_next := 0
-  total_distance: u32
-
-  for current > 0 {
-      total_distance += DISTANCE_TYPE_COUNT - u32(dist_to_next)
-      dist_to_next = 0
-
-      total_distance += u32(counts[current] - 1) * (DISTANCE_TYPE_COUNT - u32(dist_to_next))
-      current -= 1
-      dist_to_next = 1
-
-      // cycle back until you find the next non-zero largest distance
-      for counts[current] == 0 && current > 0 {
-        current -= 1
-	dist_to_next += 1
+  for key, val in counts {
+    if smallest_max_index == -1 {
+      smallest_max_index = 0
+      for i := 1; i < len(three_most_common_vals); i += 1 {
+	if three_most_common_vals[i] < three_most_common_vals[smallest_max_index] {
+	  smallest_max_index = i
+	}
       }
+    }
+
+    if val > three_most_common_vals[smallest_max_index] {
+      three_most_common_keys[smallest_max_index] = key 
+      three_most_common_vals[smallest_max_index] = val
+      smallest_max_index = -1
+    }
   }
 
-  return total_distance
-}
+  // least common
+  three_least_common_keys: [3]u16
+  three_least_common_vals: [3]u16 = {max(u16), max(u16), max(u16)}
+  largest_min_index := 0
 
+  for key, val in counts {
+    if largest_min_index == -1 {
+      largest_min_index = 0
+      for i := 1; i < len(three_least_common_vals); i += 1 {
+	if three_least_common_vals[i] > three_least_common_vals[largest_min_index] {
+	  largest_min_index = i
+	}
+      }
+    }
+
+    if val < three_least_common_vals[largest_min_index] {
+      three_least_common_keys[largest_min_index] = key 
+      three_least_common_vals[largest_min_index] = val
+      largest_min_index = -1
+    }
+  }
+
+  most_common_product := u32(three_most_common_keys[0]) * u32(three_most_common_keys[1]) * u32(three_most_common_keys[2])
+  least_common_product := u32(three_least_common_keys[0]) * u32(three_least_common_keys[1]) * u32(three_least_common_keys[2])
+
+  return most_common_product, least_common_product
+}
 
 main :: proc() {
-  challenge_input := "ryoogvrrgrygvryorrvvyvrogrovvvvvooooggyoorvyrygvyyooggrroororyrorrryooyyvvrovgvyogyvvrvoyorvvrygoryorogoyoyvoogrrrrgyrrorogrovorvoorvoooyggoyrrorovgorgvyyrooyrovyvgggyyooggorrrooorryvyyororrryovrooyrorvooogvyvorygvryyyrrygyrvorogrogorooogvyvyoryvvvryyrvoovvoyrrgrryyyoorrooyoryovoogryvoyrrorgyvoyvoogovoyvroooyyrooyyrrooooryyyvoyryorrgrrrryrrroorgrorryyrovorvgroogogovvovoyogyoyvyvrovgyyovyoogorovovorrogyorrogrvryrvogvyyrgvgrrvgvggoyryrovyroovrroyorgooovroyvgggrrvvvrggorvygogovygrrgogroyygooooyvvggyovorgyovrryrgrrroooyrggovroroorrooyrororrvgogoogyrgoovyrorogroovovoogorgyyyrvooyrgrogooyrvgrvyvrvorogoroogyrroyvrovyoyvyoryorvooorgorvgroryoorvgogyvogrovvovoyovooyoovroyyorrorrrrororvrorrrvoooooyyrrrrvrvrrgrvroovgvrovgooyvoororoovgrvyrgrgryyyvvvrovyoooogroooyvoorrygryrvrrvgvvvryrgorgrooogoyoyoovvyrogygyrvrvrygorogroovovorvyoovgrvgogovryvoogoyogovvrogorroorvyrrvggggogyvvyvvoorrorrvooovyvogggggyyroorgoovrvrvorrryvoooyrrgorovyrvgyyooyrooyrvgvyyyrorvvoryroryrgooooororyyroooyoryryrroyoryyg"
-
-  part_one_inputs := [5]string{
-    "obbvb",
-    "roygbv",
-    "vbgyor",
-    "vvvvvv",
-    challenge_input
+  example : [21]u16 = {
+    57,
+    57,
+    55,
+    57,
+    76,
+    78,
+    57,
+    45,
+    43,
+    78,
+    43,
+    76,
+    43,
+    78,
+    57,
+    45,
+    57,
+    76,
+    43,
+    43,
+    76,
   }
 
-  fmt.println("Part One")
-  for input in part_one_inputs {
-    fmt.println(part_one(input))
-  }
+  input := read_file_into_arr("./input.txt")
 
-  fmt.println("")
+  example_most_common, example_least_common := part_one_and_two(example[:])
+  input_most_common, input_least_common := part_one_and_two(input[:])
 
-  fmt.println("Part Two")
-  part_two_inputs := [5]string{
-    "rybryb",
-    "vrvbvg",
-    "groovyyoyo",
-    "roygbvroygbvroygbv",
-    challenge_input
-  }
+  fmt.println("Part one");
+  fmt.println("Example: ", example_most_common);
+  fmt.println("Input: ", input_most_common);
 
-  for input in part_two_inputs {
-    fmt.println(part_two(input))
-  }
+  fmt.println("Part two");
+  fmt.println("Example: ", example_least_common);
+  fmt.println("Input: ", input_least_common);
+
 }
